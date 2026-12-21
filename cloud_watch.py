@@ -185,6 +185,9 @@ except Exception:  # pragma: no cover
 
 def main() -> None:
     """One check, or (with LOOP_MINUTES) a check every CHECK_SECONDS for that long."""
+    if not os.environ.get("INHAB_EMAIL"):
+        print("Not set up yet: add the INHAB_EMAIL and other secrets (see README). Skipping.")
+        return
     loop_min = float(os.environ.get("LOOP_MINUTES", "0"))
     every = max(30, int(os.environ.get("CHECK_SECONDS", "60")))
     end = time.monotonic() + loop_min * 60

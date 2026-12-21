@@ -10,6 +10,10 @@ on:
         description: "Send a test text"
         type: boolean
         default: false
+      once:
+        description: "Run a single check and show details in the log"
+        type: boolean
+        default: false
 concurrency: { group: watchdog, cancel-in-progress: true }
 jobs:
   check:
@@ -41,7 +45,7 @@ jobs:
       COMPRESSOR_MINUTES: ${{ vars.COMPRESSOR_MINUTES || '15' }}
       TIMEZONE: ${{ vars.TIMEZONE || 'America/New_York' }}
       CHECK_SECONDS: ${{ vars.CHECK_SECONDS || '300' }}
-      LOOP_MINUTES: "180"
+      LOOP_MINUTES: ${{ inputs.once && '0' || '180' }}
       QUIET_LOGS: "1"   # logs show only ok/PROBLEM, since a public repo's logs are public
     steps:
       - uses: actions/checkout@v4

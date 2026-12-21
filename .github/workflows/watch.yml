@@ -1,0 +1,63 @@
+name: Geothermal watchdog
+# Each run checks every 5 minutes for up to 3 hours. A new run starts every hour and
+# takes over from the previous one, so late GitHub schedules don't leave gaps.
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_text:
+        description: "Send a test text"
+        type: boolean
+        default: false
+concurrency: { group: watchdog, cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 190
+    env:
+      INHAB_EMAIL: ${{ secrets.INHAB_EMAIL }}
+      INHAB_PASSWORD: ${{ secrets.INHAB_PASSWORD }}
+      TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+      TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+      TWILIO_FROM: ${{ secrets.TWILIO_FROM }}
+      ALERT_PHONE: ${{ secrets.ALERT_PHONE }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      NEST_PROJECT_ID: ${{ secrets.NEST_PROJECT_ID }}
+      NEST_CLIENT_ID: ${{ secrets.NEST_CLIENT_ID }}
+      NEST_CLIENT_SECRET: ${{ secrets.NEST_CLIENT_SECRET }}
+      NEST_REFRESH_TOKEN: ${{ secrets.NEST_REFRESH_TOKEN }}
+      NTFY_STATUS_TOPIC: ${{ secrets.NTFY_STATUS_TOPIC }}
+      TANK_SOURCE: ${{ vars.TANK_SOURCE || 'tuya' }}
+      TUYA_API_KEY: ${{ secrets.TUYA_API_KEY }}
+      TUYA_API_SECRET: ${{ secrets.TUYA_API_SECRET }}
+      TUYA_DEVICE_ID: ${{ secrets.TUYA_DEVICE_ID }}
+      TUYA_REGION: ${{ vars.TUYA_REGION || 'us' }}
+      CIRCUIT_NAME: ${{ vars.CIRCUIT_NAME || 'geothermal 2nd breaker' }}
+      KW_THRESHOLD: ${{ vars.KW_THRESHOLD || '4' }}
+      TANK_MIN_F: ${{ vars.TANK_MIN_F || '90' }}
+      HOUSE_DROP_F: ${{ vars.HOUSE_DROP_F || '2' }}
+      HOUSE_COLD_MINUTES: ${{ vars.HOUSE_COLD_MINUTES || '20' }}
+      COMPRESSOR_MINUTES: ${{ vars.COMPRESSOR_MINUTES || '15' }}
+      TIMEZONE: ${{ vars.TIMEZONE || 'America/New_York' }}
+      CHECK_SECONDS: ${{ vars.CHECK_SECONDS || '300' }}
+      LOOP_MINUTES: "180"
+      QUIET_LOGS: "1"   # logs show only ok/PROBLEM, since a public repo's logs are public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - name: Restore alert state
+        uses: actions/cache/restore@v4
+        with: { path: state, key: "state-${{ github.run_id }}", restore-keys: "state-" }
+      - name: Send test text
+        if: ${{ inputs.test_text }}
+        run: python -c "import cloud_watch as c; c.send_text('Test message. Texts are working.')"
+      - name: Check compressor
+        if: ${{ !inputs.test_text }}
+        run: python cloud_watch.py
+      - name: Save alert state
+        if: always()
+        uses: actions/cache/save@v4
+        with: { path: state, key: "state-${{ github.run_id }}" }

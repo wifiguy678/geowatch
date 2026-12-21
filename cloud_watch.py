@@ -107,21 +107,24 @@ def check(state: dict) -> tuple[list[str], dict]:
     now = dt.datetime.now(UTC)
     info: dict = {}
 
-    # Step 1: Nest
-    stats = nest.thermostats()
-    cold = [t for t in stats if t.online and t.deficit_f() >= HOUSE_DROP_F]
-    info["nest"] = [f"{t.name} {t.temp_f:.0f}F set {t.heat_setpoint_f or 0:.0f}F {t.hvac}" for t in stats if t.temp_f]
-    offline = [t.name for t in stats if not t.online]
-    if not cold:
-        state.pop("cold_since", None)
-        return ([f"Nest thermostat offline: {', '.join(offline)}."] if offline and len(offline) == len(stats) else []), info
-    state.setdefault("cold_since", now.isoformat())
-    cold_for = (now - dt.datetime.fromisoformat(state["cold_since"])).total_seconds() / 60
-    info["cold_minutes"] = round(cold_for)
-    if cold_for < HOUSE_COLD_MIN:
-        return [], info
-    worst = max(cold, key=lambda t: t.deficit_f())
-    house = f"{worst.name} is {worst.temp_f:.0f}°F (set {worst.heat_setpoint_f:.0f}°F)"
+    # Step 1: Nest (skipped until Nest is set up)
+    use_nest = bool(os.environ.get("NEST_REFRESH_TOKEN"))
+    house = "House temp unknown (Nest not set up)"
+    if use_nest:
+        stats = nest.thermostats()
+        cold = [t for t in stats if t.online and t.deficit_f() >= HOUSE_DROP_F]
+        info["nest"] = [f"{t.name} {t.temp_f:.0f}F set {t.heat_setpoint_f or 0:.0f}F {t.hvac}" for t in stats if t.temp_f]
+        offline = [t.name for t in stats if not t.online]
+        if not cold:
+            state.pop("cold_since", None)
+            return ([f"Nest thermostat offline: {', '.join(offline)}."] if offline and len(offline) == len(stats) else []), info
+        state.setdefault("cold_since", now.isoformat())
+        cold_for = (now - dt.datetime.fromisoformat(state["cold_since"])).total_seconds() / 60
+        info["cold_minutes"] = round(cold_for)
+        if cold_for < HOUSE_COLD_MIN:
+            return [], info
+        worst = max(cold, key=lambda t: t.deficit_f())
+        house = f"{worst.name} is {worst.temp_f:.0f}°F (set {worst.heat_setpoint_f:.0f}°F)"
 
     # Step 2: tank
     tank_f, tank_src = read_tank_f()
@@ -129,6 +132,11 @@ def check(state: dict) -> tuple[list[str], dict]:
     if tank_f is not None and tank_f >= TANK_MIN_F:
         return [], info
     tank_txt = f"tank {tank_f:.0f}°F" if tank_f is not None else f"tank unknown ({tank_src})"
+    if tank_f is None and not use_nest:
+        # No house or tank reading yet: nothing to judge by. Just confirm Inhab works.
+        kw_now, peak, _ = compressor()
+        info["kw_now"], info["note"] = round(kw_now, 2), "waiting for Nest or tank probe setup"
+        return [], info
 
     # Step 3: compressor
     kw_now, peak, name = compressor()
@@ -158,7 +166,7 @@ def run_once() -> None:
         return
     state["errors"] = 0
     if QUIET:
-        print(f"{now:%H:%M:%S} {'PROBLEM' if problems else 'ok'}")
+        print(f"{now:%H:%M:%S} {'PROBLEM' if problems else 'ok'}" + (f" ({info['note']})" if info.get("note") else ""))
     else:
         print(json.dumps({"time": now.isoformat(timespec="seconds"), **info, "problems": problems}))
 
@@ -171,7 +179,10 @@ def run_once() -> None:
         state["alerting"] = True
     else:
         if state.get("alerting"):
-            send_text("Back to normal. " + "; ".join(info.get("nest", [])))
+            parts = list(info.get("nest", []))
+            if info.get("tank") and info["tank"][0] is not None:
+                parts.append(f"tank {info['tank'][0]:.0f}°F")
+            send_text("Back to normal. " + "; ".join(parts))
         state["alerting"] = False
     state["last_check"] = now.isoformat(timespec="seconds")
     save_state(state)

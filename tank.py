@@ -99,7 +99,10 @@ def _from_tuya() -> tuple[float | None, str]:
         v /= 10
     unit = (os.environ.get("TUYA_TEMP_UNIT") or
             ("F" if code.endswith("_f") or str(st.get("temp_unit_convert", "c")).lower() == "f" else "C")).upper()
-    return (v if unit == "F" else v * 9 / 5 + 32), "probe"
+    f = v if unit == "F" else v * 9 / 5 + 32
+    # Calibration: a probe strapped to a pipe can read differently from the tank display.
+    f += float(os.environ.get("TUYA_TEMP_OFFSET_F", "0") or 0)
+    return round(f, 1), "probe"
 
 
 def read_tank_f(max_age_min: float = 10) -> tuple[float | None, str]:

@@ -37,6 +37,7 @@ jobs:
       TUYA_API_SECRET: ${{ secrets.TUYA_API_SECRET }}
       TUYA_DEVICE_ID: ${{ secrets.TUYA_DEVICE_ID }}
       TUYA_REGION: ${{ vars.TUYA_REGION || 'us' }}
+      TUYA_TEMP_OFFSET_F: ${{ vars.TUYA_TEMP_OFFSET_F || '0' }}
       CIRCUIT_NAME: ${{ vars.CIRCUIT_NAME || 'geothermal 2nd breaker' }}
       KW_THRESHOLD: ${{ vars.KW_THRESHOLD || '4' }}
       TANK_MIN_F: ${{ vars.TANK_MIN_F || '90' }}

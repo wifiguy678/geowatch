@@ -61,7 +61,8 @@ def _from_pc(max_age_min: float) -> tuple[float | None, str]:
     return float(m["tankTempF"]), "camera"
 
 
-TEMP_CODES = ("temp_current_f", "temp_current", "va_temperature", "temp_value")
+TEMP_CODES = ("temp_current_f", "temp_current", "va_temperature", "temp_value",
+              "temp_current_external", "temp_indoor", "cur_temp", "temperature")
 
 
 def tuya_status() -> dict:
@@ -70,10 +71,19 @@ def tuya_status() -> dict:
                            apiKey=os.environ["TUYA_API_KEY"],
                            apiSecret=os.environ["TUYA_API_SECRET"],
                            apiDeviceID=os.environ["TUYA_DEVICE_ID"])
-    r = cloud.getstatus(os.environ["TUYA_DEVICE_ID"])
+    dev = os.environ["TUYA_DEVICE_ID"]
+    r = cloud.getstatus(dev)
     if not isinstance(r, dict) or not r.get("success"):
         raise RuntimeError(f"Tuya error: {r}")
-    return {d["code"]: d["value"] for d in r.get("result", [])}
+    st = {d["code"]: d["value"] for d in r.get("result", [])}
+    # The basic status call only returns "standard" data points. Many probes keep the
+    # temperature in a device-specific one, which the shadow-properties call includes.
+    sh = cloud.cloudrequest(f"/v2.0/cloud/thing/{dev}/shadow/properties")
+    if isinstance(sh, dict) and sh.get("success"):
+        for p in (sh.get("result") or {}).get("properties", []):
+            if p.get("code") and p.get("code") not in st:
+                st[p["code"]] = p.get("value")
+    return st
 
 
 def _from_tuya() -> tuple[float | None, str]:

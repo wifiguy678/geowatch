@@ -194,6 +194,24 @@ try:
 except Exception:  # pragma: no cover
     TZ = UTC
 
+def self_test() -> None:
+    """At the start of each run, confirm every data source answers (no readings in the log)."""
+    parts = []
+    if os.environ.get("NEST_REFRESH_TOKEN"):
+        try:
+            parts.append(f"nest ok ({len(nest.thermostats())} thermostats)")
+        except Exception as e:
+            parts.append(f"nest FAILED ({type(e).__name__})")
+    t, src = read_tank_f()
+    parts.append("tank ok" + ("" if QUIET else f" {t}F") if t is not None else f"tank: {src}")
+    try:
+        compressor()
+        parts.append("inhab ok")
+    except Exception as e:
+        parts.append(f"inhab FAILED ({type(e).__name__})")
+    print("Sources: " + ", ".join(parts))
+
+
 def main() -> None:
     """One check, or (with LOOP_MINUTES) a check every CHECK_SECONDS for that long."""
     if not os.environ.get("INHAB_EMAIL"):
@@ -202,6 +220,7 @@ def main() -> None:
     loop_min = float(os.environ.get("LOOP_MINUTES", "0"))
     every = max(30, int(os.environ.get("CHECK_SECONDS", "60")))
     end = time.monotonic() + loop_min * 60
+    self_test()
     while True:
         run_once()
         if time.monotonic() + every > end:

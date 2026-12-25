@@ -61,7 +61,7 @@ def _from_pc(max_age_min: float) -> tuple[float | None, str]:
     return float(m["tankTempF"]), "camera"
 
 
-TEMP_CODES = ("temp_current_f", "temp_current", "va_temperature", "temp_value",
+TEMP_CODES = ("real_temp_f", "real_temp", "temp_current_f", "temp_current", "va_temperature", "temp_value",
               "temp_current_external", "temp_indoor", "cur_temp", "temperature")
 
 
